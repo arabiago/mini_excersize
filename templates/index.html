@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>エクササイズリマインダー</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <!-- Bootstrap CDN -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        .toast-reminder {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            background: #fff;
+            border-left: 6px solid #0d6efd;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+            padding: 16px 24px;
+            border-radius: 8px;
+            z-index: 1050;
+            display: none;
+            max-width: 300px;
+        }
+        .toast-reminder h5 { margin-top: 0; }
+        .toast-reminder img {
+            max-width: 100%;
+            margin-top: 10px;
+            border-radius: 5px;
+        }
+        .toast-buttons {
+            margin-top: 10px;
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .toast-buttons button {
+            flex: 1 1 auto;
+        }
+    </style>
+</head>
+<body class="bg-light">
+    <div class="container py-5">
+        <h1 class="text-center mb-3">エクササイズリマインダー</h1>
+        <p class="text-center text-muted">通知の間隔を設定して、運動不足を解消しましょう！</p>
+        <div class="row justify-content-center">
+            <div class="col-md-6">
+                <div class="d-flex align-items-center gap-2 mb-3">
+                    <label for="interval-select" class="form-label mb-0">通知間隔:</label>
+                    <select id="interval-select" class="form-select w-auto">
+                        <option value="1">1分おき</option>
+                        <option value="15">15分おき</option>
+                        <option value="30">30分おき</option>
+                        <option value="60" selected>1時間おき</option>
+                        <option value="120">2時間おき</option>
+                    </select>
+                    <button id="start-button" class="btn btn-primary">タイマー開始</button>
+                </div>
+                <div id="status-message" class="alert alert-secondary text-center">
+                    タイマーを開始してください。
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- トースト通知 -->
+    <div id="toast" class="toast-reminder">
+        <h5 id="toast-title">タイトル</h5>
+        <p id="toast-message">メッセージ</p>
+        <img id="toast-image" src="" class="d-none" alt="エクササイズ画像">
+        <div class="toast-buttons">
+            <button id="toast-ok" class="btn btn-success btn-sm">OK</button>
+            <button id="toast-exercise" class="btn btn-primary btn-sm">エクササイズ</button>
+            <button id="toast-skip" class="btn btn-secondary btn-sm">今はいい</button>
+        </div>
+    </div>
+
+    <!-- Bootstrap JS -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+    let timer = null;
+    let exercises = [];
+
+    // エクササイズ読み込み
+    fetch('/api/exercises')
+        .then(res => res.json())
+        .then(data => { exercises = data; });
+
+    // タイマーリセット
+    function resetTimer() {
+        if (timer) clearTimeout(timer);
+        const minutes = parseInt(document.getElementById('interval-select').value, 10);
+        const interval = minutes * 60 * 1000;
+        document.getElementById('status-message').textContent = `${minutes}分おきに通知します。`;
+        timer = setTimeout(showNotification, interval);
+    }
+
+    // ブラウザ通知も出す
+    function showBrowserNotification(title, body) {
+        if ("Notification" in window && Notification.permission === "granted") {
+            new Notification(title, { body: body });
+        }
+    }
+
+    // 通知表示
+    function showNotification() {
+        document.getElementById('toast-title').textContent = '休憩の時間です';
+        document.getElementById('toast-message').textContent = '座りっぱなしのようです。一度立ち上がることをお勧めします。';
+
+        document.getElementById('toast-image').classList.add('d-none');
+        document.getElementById('toast-ok').style.display = 'inline-block';
+        document.getElementById('toast-skip').style.display = 'inline-block';
+        document.getElementById('toast-exercise').textContent = 'エクササイズ';
+
+        document.getElementById('toast').style.display = 'block';
+
+    // ネイティブ通知
+    showBrowserNotification('休憩の時間です', '立ち上がって軽く動きましょう。');
+    }
+
+    // 初回だけ通知許可をリクエスト
+    if ("Notification" in window && Notification.permission !== "granted") {
+        Notification.requestPermission();
+    }
+
+    // ランダムなエクササイズ表示
+    function showRandomExercise() {
+        if (exercises.length === 0) {
+            alert('エクササイズが登録されていません。');
+            return;
+        }
+
+        const random = exercises[Math.floor(Math.random() * exercises.length)];
+        document.getElementById('toast-title').textContent = random.title;
+        document.getElementById('toast-message').textContent = random.description;
+
+        if (random.image_filename) {
+            const img = document.getElementById('toast-image');
+            img.src = `/static/images/${random.image_filename}`;
+            img.classList.remove('d-none');
+        } else {
+            document.getElementById('toast-image').classList.add('d-none');
+        }
+
+        // エクササイズ表示用にボタン切替
+        document.getElementById('toast-ok').style.display = 'inline-block';
+        document.getElementById('toast-skip').style.display = 'none';
+        document.getElementById('toast-exercise').textContent = 'OK';
+    }
+
+    // トースト非表示＋タイマーリセット
+    function hideToastAndRestartTimer() {
+        document.getElementById('toast').style.display = 'none';
+        document.getElementById('toast-image').classList.add('d-none');
+        document.getElementById('toast-exercise').textContent = 'エクササイズ';
+        resetTimer();
+    }
+
+    // ボタンイベント登録
+    document.getElementById('start-button').addEventListener('click', resetTimer);
+    document.getElementById('toast-ok').addEventListener('click', hideToastAndRestartTimer);
+    document.getElementById('toast-skip').addEventListener('click', hideToastAndRestartTimer);
+    document.getElementById('toast-exercise').addEventListener('click', function () {
+        if (this.textContent === 'OK') {
+            hideToastAndRestartTimer();
+        } else {
+            showRandomExercise();
+        }
+    });
+    </script>
+</body>
+</html>
